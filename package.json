@@ -1,0 +1,76 @@
+{
+  "name": "studybox",
+  "main": "expo-router/entry",
+  "version": "1.0.0",
+  "dependencies": {
+    "@expo/ui": "~58.0.14",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "9.2.1",
+    "chrono-node": "^2.10.2",
+    "expo": "^58.0.6",
+    "expo-audio": "~58.0.7",
+    "expo-calendar": "~58.0.6",
+    "expo-clipboard": "~58.0.4",
+    "expo-constants": "~58.0.10",
+    "expo-document-picker": "~58.0.4",
+    "expo-file-system": "~58.0.7",
+    "expo-font": "~58.0.7",
+    "expo-glass-effect": "~58.0.3",
+    "expo-haptics": "~58.0.5",
+    "expo-image": "~58.0.13",
+    "expo-image-picker": "~58.0.10",
+    "expo-linear-gradient": "~58.0.3",
+    "expo-linking": "~58.0.11",
+    "expo-location": "~58.0.12",
+    "expo-notifications": "~58.1.6",
+    "expo-router": "~58.0.16",
+    "expo-secure-store": "~58.0.2",
+    "expo-splash-screen": "~58.0.6",
+    "expo-status-bar": "~58.0.3",
+    "expo-symbols": "~58.0.4",
+    "expo-system-ui": "~58.0.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.0-rc.3",
+    "react-native-gesture-handler": "~3.2.1",
+    "react-native-maps": "1.29.0",
+    "react-native-reanimated": "4.7.0",
+    "react-native-safe-area-context": "~5.9.1",
+    "react-native-screens": "~4.28.0",
+    "react-native-web": "~0.21.0",
+    "react-native-worklets": "0.13.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@expo/ngrok": "^4.1.3",
+    "@react-native/jest-preset": "^0.87.1",
+    "@testing-library/react-native": "^14.1.0",
+    "@types/jest": "29.5.14",
+    "@types/react": "~19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
+    "jest": "~29.7.0",
+    "jest-expo": "~58.0.8",
+    "prettier": "^3.9.10",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "lint": "expo lint",
+    "test": "jest",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\""
+  },
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "setupFiles": [
+      "<rootDir>/jest.setup.tsx"
+    ],
+    "moduleNameMapper": {
+      "^react-native/react-private-interface$": "<rootDir>/node_modules/react-native/src/react-private-interface.js"
+    }
+  }
+}
