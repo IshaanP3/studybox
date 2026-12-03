@@ -1,3 +1,4 @@
+import { meetsOn, type Semester } from '@/lib/semester';
 import type { FoundPlace } from '@/lib/google-places';
 
 export type ClassMeeting = {
@@ -33,6 +34,10 @@ export type PlannerSettings = {
   eveningMinutes: number;
   /** Whether to send a summary of the day at your wake-up time on class mornings. */
   morningBriefing: boolean;
+  /** Whether to send "Bed by …" the night before a class or exam, for the sleep goal below. */
+  bedtimeReminder: boolean;
+  /** How long you want to sleep before a wake-up, in minutes (8 hours by default). */
+  sleepMinutes: number;
   /** The setup checklist on the Day tab was hidden. */
   setupHidden: boolean;
   /** Connecting Canvas was skipped in the setup checklist. */
@@ -50,6 +55,8 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
   eveningHeadsUp: true,
   eveningMinutes: 21 * 60,
   morningBriefing: true,
+  bedtimeReminder: true,
+  sleepMinutes: 8 * 60,
   setupHidden: false,
   canvasSkipped: false,
 };
@@ -127,10 +134,13 @@ export function findNextClassDay(
   classes: ClassMeeting[],
   now: Date,
   events: DatedEvent[] = [],
+  semester?: Semester,
 ): ClassDay | null {
   const today = startOfDay(now);
-  for (let offset = 0; offset <= 7; offset++) {
-    const classDay = classDayOn(addDays(today, offset), classes, events);
+  // A week finds any weekly class; with semester dates, a break can be longer (Fall Break is 9 days).
+  const lookAhead = semester === undefined ? 7 : 21;
+  for (let offset = 0; offset <= lookAhead; offset++) {
+    const classDay = classDayOn(addDays(today, offset), classes, events, semester);
     if (classDay.classes.length === 0) {
       continue;
     }
@@ -148,15 +158,27 @@ export function classDayOn(
   day: Date,
   classes: ClassMeeting[],
   events: DatedEvent[] = [],
+  semester?: Semester,
 ): ClassDay {
   const date = startOfDay(day);
   const eventsThatDay = events
     .filter((event) => startOfDay(event.start).getTime() === date.getTime())
     .map(asMeeting);
+  // A saved-place routine (the gym) that clashes with an exam that day is skipped: the exam wins.
+  const clashesWithExam = (meeting: ClassMeeting) =>
+    meeting.id.startsWith('visit-') &&
+    eventsThatDay.some(
+      (exam) => meeting.startMinutes < exam.endMinutes && exam.startMinutes < meeting.endMinutes,
+    );
   return {
     date,
     classes: [
-      ...classes.filter((meeting) => meeting.days.includes(date.getDay())),
+      ...classes.filter(
+        (meeting) =>
+          meeting.days.includes(date.getDay()) &&
+          meetsOn(meeting, date, semester) &&
+          !clashesWithExam(meeting),
+      ),
       ...eventsThatDay,
     ].sort((a, b) => a.startMinutes - b.startMinutes),
   };
@@ -212,6 +234,8 @@ export function parseSettingsInput(input: SettingsInput):
         | 'morningBriefing'
         | 'setupHidden'
         | 'canvasSkipped'
+        | 'bedtimeReminder'
+        | 'sleepMinutes'
       >;
     }
   | { errors: SettingsInputErrors } {
@@ -277,8 +301,9 @@ export function chooseTrip(
   classes: ClassMeeting[],
   now: Date,
   events: DatedEvent[] = [],
+  semester?: Semester,
 ): UpcomingTrip {
-  const today = classDayOn(now, classes, events);
+  const today = classDayOn(now, classes, events, semester);
   const startsAt = (meeting: ClassMeeting) => atMinutes(today.date, meeting.startMinutes);
   if (today.classes.length > 0 && startsAt(today.classes[0]) > now) {
     return { kind: 'morning', classDay: today, doneForToday: false };
@@ -287,7 +312,7 @@ export function chooseTrip(
   if (nextClass !== undefined) {
     return { kind: 'next-class', classDay: today, nextClass };
   }
-  const nextDay = findNextClassDay(classes, now, events);
+  const nextDay = findNextClassDay(classes, now, events, semester);
   return nextDay === null
     ? { kind: 'none' }
     : { kind: 'morning', classDay: nextDay, doneForToday: today.classes.length > 0 };

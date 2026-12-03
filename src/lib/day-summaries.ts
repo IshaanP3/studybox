@@ -162,3 +162,49 @@ export function morningBriefing({
     body: parts.join(' '),
   };
 }
+
+/** The bedtime reminder comes this long before the bedtime it names. */
+export const BEDTIME_LEAD_MINUTES = 30;
+/** The sleep goals offered in Settings, in minutes: 7, 8, or 9 hours. */
+export const SLEEP_GOALS = [7 * 60, 8 * 60, 9 * 60] as const;
+const MS_PER_MINUTE = 60_000;
+
+/**
+ * "Bed by 11:45 PM" the night before a class or exam: your sleep goal before tomorrow's wake-up,
+ * sent half an hour earlier. Real hours of sleep, so a daylight-saving night still gets 8. Null
+ * when there's no wake-up planned (a day off, or no class) or the time has passed.
+ */
+export function bedtimeReminder({
+  trip,
+  sleepMinutes,
+  now,
+}: {
+  trip: FirstTrip | null;
+  sleepMinutes: number;
+  now: Date;
+}): LeaveReminder | null {
+  if (trip === null || trip.wakeAt === null) {
+    return null;
+  }
+  const bedAt = new Date(trip.wakeAt.getTime() - sleepMinutes * MS_PER_MINUTE);
+  const at = new Date(bedAt.getTime() - BEDTIME_LEAD_MINUTES * MS_PER_MINUTE);
+  if (at <= now) {
+    return null;
+  }
+  const hours = sleepMinutes / 60;
+  return {
+    // Shares the "leave-" prefix so it's scheduled and cleared with the leave reminders.
+    id: `leave-bedtime-${dayKey(trip.wakeAt)}`,
+    at,
+    title: `Bed by ${formatClockTime(bedAt)}`,
+    body: `${Number.isInteger(hours) ? hours : hours.toFixed(1)} hours of sleep before your ${formatClockTime(trip.wakeAt)} wake-up for ${trip.className}.`,
+  };
+}
+
+/** iOS keeps at most 64 scheduled notifications; laundry, packages, and the timer need room too. */
+export const MAX_REMINDERS = 50;
+
+/** The soonest reminders, at most `MAX_REMINDERS`, so none of the app's alerts get dropped. */
+export function capReminders(reminders: LeaveReminder[]): LeaveReminder[] {
+  return [...reminders].sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, MAX_REMINDERS);
+}

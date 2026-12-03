@@ -3,11 +3,13 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useS
 import { removeDuplicateClasses } from '@/lib/class-import';
 import type { ClassMeeting, PlannerSettings } from '@/lib/schedule';
 import type { SavedPlace } from '@/lib/places';
+import { type Semester, withCancelled, withoutCancelled } from '@/lib/semester';
 import {
   loadPlannerData,
   type PlannerData,
   saveClasses,
   savePlaces,
+  saveSemester,
   saveSettings,
 } from '@/lib/storage';
 
@@ -28,6 +30,12 @@ type PlannerContextValue = {
   updateSettings: (settings: PlannerSettings) => Promise<void>;
   /** Saves the list of saved places (replacing it). */
   setPlaces: (places: SavedPlace[]) => Promise<void>;
+  /** Saves the semester's dates and days off (replacing them). */
+  setSemester: (semester: Semester) => Promise<void>;
+  /** Cancels one class on one date only; it meets as usual on every other date. */
+  cancelClass: (classId: string, date: Date) => Promise<void>;
+  /** Undo for cancelClass. */
+  undoCancel: (classId: string, date: Date) => Promise<void>;
 };
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
@@ -131,6 +139,26 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     setState({ ...readyData, places });
   };
 
+  const setSemester = async (semester: Semester) => {
+    if (!readyData) {
+      return;
+    }
+    await saveSemester(semester);
+    setState({ ...readyData, semester });
+  };
+
+  const cancelClass = async (classId: string, date: Date) => {
+    if (readyData) {
+      await setSemester(withCancelled(readyData.semester, classId, date));
+    }
+  };
+
+  const undoCancel = async (classId: string, date: Date) => {
+    if (readyData) {
+      await setSemester(withoutCancelled(readyData.semester, classId, date));
+    }
+  };
+
   return (
     <PlannerContext.Provider
       value={{
@@ -143,6 +171,9 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
         removeDuplicates,
         updateSettings,
         setPlaces,
+        setSemester,
+        cancelClass,
+        undoCancel,
       }}>
       {children}
     </PlannerContext.Provider>

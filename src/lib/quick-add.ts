@@ -1,6 +1,8 @@
 import * as chrono from 'chrono-node';
 
-export type QuickAddKind = 'assignment' | 'event';
+import { defaultExamMinutes, looksLikeExam } from '@/lib/class-import';
+
+export type QuickAddKind = 'assignment' | 'event' | 'exam';
 
 /** What the app understood from a dictated or typed sentence, before Ishaan confirms it. */
 export type QuickAddDraft = {
@@ -10,7 +12,7 @@ export type QuickAddDraft = {
   date: Date | null;
   /** Whether a time of day was said, not just a day. */
   hasTime: boolean;
-  /** Events only: when it ends. */
+  /** Events and exams only: when it ends. */
   end: Date | null;
   location: string;
 };
@@ -67,8 +69,40 @@ function tidyTitle(text: string): string {
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
+/**
+ * A building you already go to, said at the end without "at": "…7 PM Foellinger". Matches the
+ * whole name or its first word ("Foellinger" for "Foellinger Auditorium"), longest first.
+ */
+function findKnownBuilding(
+  text: string,
+  knownBuildings: string[],
+): { name: string; index: number } | null {
+  const candidates = knownBuildings.flatMap((name) => {
+    const first = name.split(/\s+/)[0];
+    return first.length >= 4 && first !== name
+      ? [
+          [name, name],
+          [first, name],
+        ]
+      : [[name, name]];
+  });
+  candidates.sort((a, b) => b[0].length - a[0].length);
+  const lower = text.toLowerCase();
+  for (const [said, name] of candidates) {
+    const ending = ` ${said.toLowerCase()}`;
+    if (lower.endsWith(ending)) {
+      return { name, index: text.length - ending.length };
+    }
+  }
+  return null;
+}
+
 /** Reads a sentence like "MP3 due Friday at 11:59 pm" or "CS 124 lab Thursday 2 to 4 at Siebel". */
-export function parseQuickAdd(input: string, now: Date): QuickAddDraft {
+export function parseQuickAdd(
+  input: string,
+  now: Date,
+  knownBuildings: string[] = [],
+): QuickAddDraft {
   const text = input.trim();
   const [result] = chrono.parse(hideNightInEventNames(text), now, { forwardDate: true });
   let remaining =
@@ -81,10 +115,17 @@ export function parseQuickAdd(input: string, now: Date): QuickAddDraft {
   if (locationMatch !== null) {
     location = locationMatch[1];
     remaining = remaining.trim().slice(0, locationMatch.index);
+  } else {
+    const known = findKnownBuilding(remaining.trim(), knownBuildings);
+    if (known !== null) {
+      location = known.name;
+      remaining = remaining.trim().slice(0, known.index);
+    }
   }
 
-  const kind: QuickAddKind =
-    ASSIGNMENT_WORDS.test(input) || (result === undefined && location === '')
+  const kind: QuickAddKind = looksLikeExam(input)
+    ? 'exam'
+    : ASSIGNMENT_WORDS.test(input) || (result === undefined && location === '')
       ? 'assignment'
       : 'event';
   const hasTime = result?.start.isCertain('hour') ?? false;
@@ -97,11 +138,14 @@ export function parseQuickAdd(input: string, now: Date): QuickAddDraft {
       date.setHours(DEFAULT_EVENT_HOUR, 0, 0, 0);
     }
   }
-  let end = kind === 'event' ? assumeAfternoon(result?.end) : null;
-  if (kind === 'event' && date !== null && (end === null || end <= date)) {
-    end = new Date(date.getTime() + DEFAULT_EVENT_LENGTH_MS);
+  const title = tidyTitle(remaining);
+  let end = kind === 'assignment' ? null : assumeAfternoon(result?.end);
+  if (kind !== 'assignment' && date !== null && (end === null || end <= date)) {
+    const lengthMs =
+      kind === 'exam' ? defaultExamMinutes(title) * 60 * 1000 : DEFAULT_EVENT_LENGTH_MS;
+    end = new Date(date.getTime() + lengthMs);
   }
-  return { kind, title: tidyTitle(remaining), date, hasTime, end, location };
+  return { kind, title, date, hasTime, end, location };
 }
 
 export type QuickAddErrors = Partial<Record<'title' | 'time', string>>;
@@ -118,6 +162,9 @@ export function validateQuickAdd(draft: QuickAddDraft): QuickAddErrors {
   ) {
     errors.time = 'An event needs a start time and has to end after it starts.';
   }
+  if (draft.kind === 'exam' && (draft.date === null || !draft.hasTime)) {
+    errors.time = 'An exam needs a day and a start time, like "Dec 14 7 PM".';
+  }
   return errors;
 }
 
@@ -125,10 +172,16 @@ export function validateQuickAdd(draft: QuickAddDraft): QuickAddErrors {
  * Reads a note that may list several things, one per line or separated by ";" or "also".
  * Plain "and" isn't used to split, since it often belongs to a title ("Research and Writing").
  */
-export function parseQuickAddMany(input: string, now: Date): QuickAddDraft[] {
+export function parseQuickAddMany(
+  input: string,
+  now: Date,
+  knownBuildings: string[] = [],
+): QuickAddDraft[] {
   const parts = input
     .split(/\n|;|\s+also\s+|\s+and then\s+/i)
     .map((part) => part.trim())
     .filter((part) => part !== '');
-  return (parts.length === 0 ? [input] : parts).map((part) => parseQuickAdd(part, now));
+  return (parts.length === 0 ? [input] : parts).map((part) =>
+    parseQuickAdd(part, now, knownBuildings),
+  );
 }

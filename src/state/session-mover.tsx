@@ -137,6 +137,7 @@ export function SessionMoverProvider({ children }: { children: ReactNode }) {
       classes: tripMeetings(planner.state.classes, planner.state.places),
       calendarBusy: calendar.data,
       now: new Date(),
+      semester: planner.state.semester,
     });
     if (moves.length === 0) {
       return;

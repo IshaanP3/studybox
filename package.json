@@ -59,15 +59,23 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "web:build": "expo export --platform web",
+    "web:serve": "expo serve --port 8765",
     "lint": "expo lint",
     "test": "jest",
+    "test:live": "node --env-file-if-exists=.env node_modules/jest/bin/jest.js --config jest.live.config.js",
     "format": "prettier --write \"src/**/*.{ts,tsx}\""
   },
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "globalSetup": "<rootDir>/jest.global-setup.js",
     "setupFiles": [
       "<rootDir>/jest.setup.tsx"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "\\.live\\.test\\.ts$"
     ],
     "moduleNameMapper": {
       "^react-native/react-private-interface$": "<rootDir>/node_modules/react-native/src/react-private-interface.js"

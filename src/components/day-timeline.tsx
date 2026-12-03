@@ -1,8 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { type CancelRequest, ClassCancelBar } from '@/components/class-cancel-bar';
 import { GlassCard } from '@/components/glass-card';
+import { StudyNowLine } from '@/components/study-now-line';
 import { StartTimerButton } from '@/components/study-timer';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -12,6 +14,7 @@ import { formatClockTime, formatTimeRange } from '@/lib/format';
 import { planHomework } from '@/lib/homework-plan';
 import { tripMeetings } from '@/lib/places';
 import { type ClassDay, startOfDay } from '@/lib/schedule';
+import { pickStudyNow } from '@/lib/study-now';
 import {
   buildTimeline,
   isPast,
@@ -71,15 +74,30 @@ export function DayTimeline({
       ? tripMeetings(planner.state.classes, planner.state.places)
       : [];
   const events = calendar.status === 'ready' ? calendar.data : [];
+  const [cancelRequest, setCancelRequest] = useState<CancelRequest | null>(null);
+  // A class row can be tapped to cancel it for this day; exams and saved-place routines can't.
+  const meetingOf = (item: TimelineItem) =>
+    item.kind === 'class'
+      ? classDay.classes.find(
+          (meeting) => `class-${meeting.id}` === item.id && !meeting.id.startsWith('visit-'),
+        )
+      : undefined;
   const items = buildTimeline({
     classDay,
     examIds: new Set(examEvents(todos).map((exam) => exam.id)),
     todos,
-    plan: planHomework({ todos, classes, calendarBusy: events, now }),
+    plan: planHomework({
+      todos,
+      classes,
+      calendarBusy: events,
+      now,
+      semester: planner.state.status === 'ready' ? planner.state.semester : undefined,
+    }),
     phoneEvents: events,
     trip,
   });
   const isToday = startOfDay(classDay.date).getTime() === startOfDay(now).getTime();
+  const studyNow = isToday ? pickStudyNow(items, now) : null;
   // The "Now" line goes before the first thing still to come, once something is over.
   const nowIndex = isToday ? items.findIndex((item) => !isPast(item, now)) : -1;
   const showNow = nowIndex > 0 || (isToday && nowIndex === -1 && items.length > 0);
@@ -122,6 +140,8 @@ export function DayTimeline({
           Nothing planned for this day.
         </ThemedText>
       )}
+      <ClassCancelBar request={cancelRequest} onClose={() => setCancelRequest(null)} />
+      {studyNow !== null && <StudyNowLine item={studyNow} />}
       <View>
         {items.map((item, index) => {
           const past = isToday && isPast(item, now);
@@ -150,7 +170,19 @@ export function DayTimeline({
                   </View>
                   {!isLast && <View style={[styles.line, { backgroundColor: theme.border }]} />}
                 </View>
-                <View style={[styles.body, item.kind === 'suggested' && styles.faded]}>
+                <Pressable
+                  disabled={meetingOf(item) === undefined}
+                  onPress={() => {
+                    const meeting = meetingOf(item);
+                    if (meeting !== undefined) {
+                      setCancelRequest({ meeting, date: classDay.date });
+                    }
+                  }}
+                  accessibilityRole={meetingOf(item) === undefined ? undefined : 'button'}
+                  accessibilityHint={
+                    meetingOf(item) === undefined ? undefined : 'Cancel it for this day only'
+                  }
+                  style={[styles.body, item.kind === 'suggested' && styles.faded]}>
                   <ThemedText
                     type={item.kind === 'class' || item.kind === 'exam' ? 'smallBold' : 'small'}
                     style={item.kind === 'event' && { color: theme.textSecondary }}>
@@ -165,7 +197,7 @@ export function DayTimeline({
                       .filter(Boolean)
                       .join(' · ')}
                   </ThemedText>
-                </View>
+                </Pressable>
                 {(item.kind === 'study' || item.kind === 'suggested') &&
                   item.todo !== undefined &&
                   item.end !== null &&

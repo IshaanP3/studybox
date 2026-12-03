@@ -12,6 +12,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { hasDeepgramKey, useVoiceNote } from '@/hooks/use-voice-note';
 import { formatClockTime, formatDue, formatWhen } from '@/lib/format';
 import { readNoteWithGemini, readPhotoWithGemini } from '@/lib/gemini';
+import { buildingSuggestions } from '@/lib/campus-buildings';
+import { defaultExamMinutes } from '@/lib/class-import';
 import { addEventToPhoneCalendar } from '@/lib/phone-calendar';
 import { pickPhoto } from '@/lib/photo-picker';
 import {
@@ -55,10 +57,22 @@ async function saveDrafts(
   onAddTodos: QuickAddCardProps['onAddTodos'],
   isSample: boolean,
 ): Promise<string> {
-  const todos = drafts.filter((draft) => draft.kind === 'assignment');
+  const todos = drafts.filter((draft) => draft.kind !== 'event');
   const events = drafts.filter((draft) => draft.kind === 'event');
   if (todos.length > 0) {
-    await onAddTodos(todos.map((draft) => ({ title: draft.title.trim(), dueAt: draft.date })));
+    await onAddTodos(
+      todos.map((draft) =>
+        draft.kind === 'exam'
+          ? {
+              title: draft.title.trim(),
+              dueAt: draft.date,
+              kind: 'exam',
+              location: draft.location.trim(),
+              endsAt: draft.end,
+            }
+          : { title: draft.title.trim(), dueAt: draft.date },
+      ),
+    );
   }
   if (isSample && events.length > 0) {
     // Sample mode never writes to the real calendar of whoever's phone this is.
@@ -77,6 +91,11 @@ async function saveDrafts(
   }
   if (drafts.length === 1) {
     const title = drafts[0].title.trim();
+    if (drafts[0].kind === 'exam') {
+      return drafts[0].location.trim() === ''
+        ? `Added "${title}" to To-Do. Add where it is to get a trip that day.`
+        : `Added "${title}" to To-Do. Day will plan the trip to ${drafts[0].location.trim()}.`;
+    }
     return todos.length === 1
       ? `Added "${title}" to your to-do list.`
       : `Added "${title}" to your ${calendarName} calendar.`;
@@ -93,6 +112,7 @@ export function QuickAddCard({ onAddTodos, onSaved, onCancel }: QuickAddCardProp
   const { state } = usePlanner();
   const isSample = useAppMode().mode === 'sample';
   const classes = state.status === 'ready' ? state.classes : [];
+  const knownBuildings = buildingSuggestions(classes);
   const [text, setText] = useState('');
   const [reading, setReading] = useState<Reading | null>(null);
   // With several items, which one is open for editing (null shows the list).
@@ -101,7 +121,7 @@ export function QuickAddCard({ onAddTodos, onSaved, onCancel }: QuickAddCardProp
   const [error, setError] = useState<string | null>(null);
 
   const readText = async () => {
-    const readOffline = () => parseQuickAddMany(text, new Date());
+    const readOffline = () => parseQuickAddMany(text, new Date(), knownBuildings);
     setError(null);
     if (GEMINI_API_KEY === '') {
       setReading({ drafts: readOffline(), readBy: 'Read on your phone.' });
@@ -170,9 +190,16 @@ export function QuickAddCard({ onAddTodos, onSaved, onCancel }: QuickAddCardProp
       <ReviewStep
         draft={reading.drafts[0]}
         readBy={reading.readBy}
+        buildings={knownBuildings}
         onChange={(draft) => replaceDraft(0, draft)}
         onBack={() => setReading(null)}
-        confirmLabel={(draft) => (draft.kind === 'assignment' ? 'Add to To-Do' : 'Add to Calendar')}
+        confirmLabel={(draft) =>
+          draft.kind === 'event'
+            ? 'Add to Calendar'
+            : draft.kind === 'exam'
+              ? 'Save exam'
+              : 'Add to To-Do'
+        }
         onConfirm={async (draft) => onSaved(await saveDrafts([draft], onAddTodos, isSample))}
       />
     );
@@ -183,6 +210,7 @@ export function QuickAddCard({ onAddTodos, onSaved, onCancel }: QuickAddCardProp
       <ReviewStep
         draft={reading.drafts[editingIndex]}
         readBy={`Item ${editingIndex + 1} of ${reading.drafts.length}.`}
+        buildings={knownBuildings}
         onChange={(draft) => replaceDraft(editingIndex, draft)}
         onBack={() => setEditingIndex(null)}
         confirmLabel={() => 'Done'}
@@ -209,6 +237,10 @@ function describeDraft(draft: QuickAddDraft, now: Date): string {
   }
   if (draft.kind === 'assignment') {
     return formatDue(draft.date, now);
+  }
+  if (draft.kind === 'exam') {
+    const until = draft.end === null ? '' : `–${formatClockTime(draft.end)}`;
+    return `Exam · ${formatWhen(draft.date, now)}${until} · ${draft.location || 'Where is it?'}`;
   }
   const until = draft.end === null ? '' : `–${formatClockTime(draft.end)}`;
   return [`${formatWhen(draft.date, now)}${until}`, draft.location].filter(Boolean).join(' · ');
@@ -491,6 +523,7 @@ function WorkingRow({ label }: { label: string }) {
 function ReviewStep({
   draft,
   readBy,
+  buildings,
   onChange,
   onBack,
   confirmLabel,
@@ -498,6 +531,8 @@ function ReviewStep({
 }: {
   draft: QuickAddDraft;
   readBy: string;
+  /** Buildings to suggest for an exam with no building: your class buildings first. */
+  buildings: string[];
   onChange: (draft: QuickAddDraft) => void;
   onBack: () => void;
   /** The main button\'s label, which can depend on the draft ("Add to To-Do", "Done"). */
@@ -515,8 +550,9 @@ function ReviewStep({
       // An event needs a time; start with the next whole hour.
       const start = new Date(Math.ceil(Date.now() / ONE_HOUR_MS) * ONE_HOUR_MS);
       onChange({ ...draft, kind, date: start, end: new Date(start.getTime() + ONE_HOUR_MS) });
-    } else if (kind === 'event' && draft.end === null && draft.date !== null) {
-      onChange({ ...draft, kind, end: new Date(draft.date.getTime() + ONE_HOUR_MS) });
+    } else if (kind !== 'assignment' && draft.end === null && draft.date !== null) {
+      const minutes = kind === 'exam' ? defaultExamMinutes(draft.title) : 60;
+      onChange({ ...draft, kind, end: new Date(draft.date.getTime() + minutes * 60 * 1000) });
     } else {
       onChange({ ...draft, kind });
     }
@@ -546,6 +582,9 @@ function ReviewStep({
       <ThemedText type="small" themeColor="textSecondary">
         {readBy}
       </ThemedText>
+      <ThemedText type="smallBold" accessibilityLiveRegion="polite">
+        {describeDraft(draft, new Date())}
+      </ThemedText>
 
       <View style={styles.kindRow} accessibilityRole="radiogroup">
         <KindChip
@@ -559,6 +598,12 @@ function ReviewStep({
           icon="calendar"
           selected={draft.kind === 'event'}
           onPress={() => switchKind('event')}
+        />
+        <KindChip
+          label="Exam"
+          icon="graduationcap"
+          selected={draft.kind === 'exam'}
+          onPress={() => switchKind('exam')}
         />
       </View>
 
@@ -613,7 +658,13 @@ function ReviewStep({
                     draft.date !== null && draft.end !== null
                       ? draft.end.getTime() - draft.date.getTime()
                       : ONE_HOUR_MS;
-                  onChange({ ...draft, date, end: new Date(date.getTime() + length) });
+                  // Picking a start time counts as saying one (an exam needs it).
+                  onChange({
+                    ...draft,
+                    date,
+                    hasTime: true,
+                    end: new Date(date.getTime() + length),
+                  });
                 }}
                 accessibilityLabel="Start date and time"
               />
@@ -631,14 +682,33 @@ function ReviewStep({
               />
             </View>
           </Field>
-          <Field label="Where (optional)">
+          <Field
+            label={draft.kind === 'exam' ? 'Where is it?' : 'Where (optional)'}
+            hint={
+              draft.kind === 'exam' && draft.location.trim() === ''
+                ? 'Add the building to get a trip on exam day.'
+                : undefined
+            }>
             <TextField
               value={draft.location}
               onChangeText={(location) => onChange({ ...draft, location })}
-              placeholder="Siebel Center"
+              placeholder={draft.kind === 'exam' ? 'Foellinger Auditorium' : 'Siebel Center'}
               autoCapitalize="words"
               accessibilityLabel="Location"
             />
+            {draft.kind === 'exam' && draft.location.trim() === '' && (
+              <View style={styles.kindRow}>
+                {buildings.slice(0, 4).map((building) => (
+                  <KindChip
+                    key={building}
+                    label={building}
+                    icon="building.2"
+                    selected={false}
+                    onPress={() => onChange({ ...draft, location: building })}
+                  />
+                ))}
+              </View>
+            )}
           </Field>
         </>
       )}
@@ -664,7 +734,7 @@ function KindChip({
   onPress,
 }: {
   label: string;
-  icon: 'checklist' | 'calendar';
+  icon: 'checklist' | 'calendar' | 'graduationcap' | 'building.2';
   selected: boolean;
   onPress: () => void;
 }) {

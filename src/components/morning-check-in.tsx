@@ -3,7 +3,6 @@ import { Alert, AppState } from 'react-native';
 
 import { planFirstTrip } from '@/hooks/use-leave-reminders';
 import { weatherPlace } from '@/hooks/use-weather';
-import { tripMeetings } from '@/lib/places';
 import {
   type MorningLog,
   morningQuestion,
@@ -56,8 +55,10 @@ export function MorningCheckIn() {
     }
     const now = new Date();
     const exams = todoState.status === 'ready' ? examEvents(todoState.todos) : [];
-    const schedule = tripMeetings(state.classes, state.places);
-    const [firstClass] = classDayOn(now, schedule, exams).classes;
+    // Classes and exams only: saved-place routines like the gym don't count as a class morning,
+    // so breaks and gym-only days don't ask, and the learned prep time comes from class mornings.
+    const schedule = state.classes;
+    const [firstClass] = classDayOn(now, schedule, exams, state.semester).classes;
     const question = morningQuestion({
       logs,
       firstClassStartsAt: firstClass === undefined ? null : atMinutes(now, firstClass.startMinutes),
@@ -96,6 +97,7 @@ export function MorningCheckIn() {
         day: now,
         now: new Date(),
         forecast: await cachedForecast(weatherPlace(settings)).catch(() => null),
+        semester: state.semester,
       });
       if (trip?.leaveAt) {
         await savePlannedLeave(trip.leaveAt);

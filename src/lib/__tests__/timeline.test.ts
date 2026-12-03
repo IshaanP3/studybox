@@ -61,6 +61,7 @@ const plan: PlannedTodo[] = [
       { start: at(10, 0, 27), end: at(11, 0, 27) },
     ],
     unplannedMinutes: 0,
+    limitedByCap: false,
   },
 ];
 

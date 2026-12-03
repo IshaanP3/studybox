@@ -1,3 +1,4 @@
+import { defaultExamMinutes, looksLikeExam } from '@/lib/class-import';
 import { z } from 'zod';
 
 import type { QuickAddDraft } from '@/lib/quick-add';
@@ -51,20 +52,25 @@ function localDateTime(date: string, time: string): Date | null {
 
 /** Converts the model's answer into the draft the review screen shows, filling in sensible times. */
 export function draftFromReading(reading: NoteReading): QuickAddDraft {
-  const kind = reading.kind === 'todo' ? 'assignment' : 'event';
+  // Gemini files exams under "event"; the same rule as typing decides which ones are exams.
+  const kind =
+    reading.kind === 'todo' ? 'assignment' : looksLikeExam(reading.title) ? 'exam' : 'event';
   const hasTime = reading.start_time !== null;
   // Most deadlines are at 11:59 PM; an event with no time starts at noon until it's edited.
   const defaultTime = kind === 'assignment' ? '23:59' : '12:00';
   const date =
     reading.date === null ? null : localDateTime(reading.date, reading.start_time ?? defaultTime);
   let end: Date | null = null;
-  if (kind === 'event' && date !== null) {
+  if (kind !== 'assignment' && date !== null) {
     end =
       reading.date !== null && reading.end_time !== null
         ? localDateTime(reading.date, reading.end_time)
         : null;
     if (end === null || end <= date) {
-      end = new Date(date.getTime() + ONE_HOUR_MS);
+      end = new Date(
+        date.getTime() +
+          (kind === 'exam' ? defaultExamMinutes(reading.title) * 60 * 1000 : ONE_HOUR_MS),
+      );
     }
   }
   return {

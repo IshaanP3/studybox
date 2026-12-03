@@ -76,6 +76,8 @@ type TodoContextValue = {
   ) => Promise<void>;
   /** Saves the study sessions in the calendar for a to-do (replacing any before). */
   setStudyBlocks: (id: string, blocks: StudySessionRecord[]) => Promise<void>;
+  /** Saves where an exam is, so Day can plan the trip there. */
+  setExamLocation: (id: string, location: string) => Promise<void>;
   /**
    * Logs how long a to-do really took (for an exam, how long you studied), so time estimates
    * learn from it. `finish` also checks it off, for an exam that's over.
@@ -205,6 +207,9 @@ export function TodoProvider({ children }: { children: ReactNode }) {
 
   const setStudyBlocks = (id: string, blocks: StudySessionRecord[]) =>
     updateTodo(id, { studyBlocks: blocks });
+
+  const setExamLocation = (id: string, location: string) =>
+    updateTodo(id, { location: location.trim() });
 
   const addWorkedTime = async (
     id: string,
@@ -402,6 +407,7 @@ export function TodoProvider({ children }: { children: ReactNode }) {
         addTodos,
         setDone,
         setStudyBlocks,
+        setExamLocation,
         setTimeTaken,
         addWorkedTime,
         removeTodo,

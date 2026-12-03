@@ -170,3 +170,20 @@ describe('legRouteRequest', () => {
     expect(legRouteRequest(leg, 'walk', 5)).not.toHaveProperty('arriveBy');
   });
 });
+
+describe('chooseBusOption on a day with almost no buses', () => {
+  // Thanksgiving: the only bus Google finds for a 10:00 class leaves at 12:49 AM.
+  const nightBus = busOption(0, 49, 4);
+  const arriveBy = at(9, 55);
+
+  it('offers no bus when the only one gets there hours early', () => {
+    expect(chooseBusOption({ ...nightBus, options: [nightBus] }, at(0, 0), arriveBy)).toBeNull();
+  });
+
+  it('still offers a bus that gets there in time, and keeps the old behavior without arriveBy', () => {
+    const usual = busOption(9, 12, 4);
+    const route = { ...usual, options: [nightBus, usual] };
+    expect(chooseBusOption(route, at(0, 0), arriveBy)?.rides[0].departsAt).toEqual(at(9, 12));
+    expect(chooseBusOption({ ...nightBus, options: [nightBus] }, at(0, 0))).not.toBeNull();
+  });
+});

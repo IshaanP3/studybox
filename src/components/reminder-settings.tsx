@@ -9,7 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useLiveQuery } from '@/hooks/use-live-query';
 import { useTheme } from '@/hooks/use-theme';
-import { EVENING_RANGE } from '@/lib/day-summaries';
+import { EVENING_RANGE, SLEEP_GOALS } from '@/lib/day-summaries';
 import { formatMinutesOfDay, formatWhen } from '@/lib/format';
 import { HEADS_UP_MINUTES } from '@/lib/leave-reminders';
 import { nextLeaveReminder, notificationAccess } from '@/lib/notifications';
@@ -27,10 +27,11 @@ export function ReminderSettings({ saved }: { saved: PlannerSettings }) {
   const [error, setError] = useState<string | null>(null);
   const isFocused = useIsFocused();
   const isSample = useAppMode().mode === 'sample';
-  const anyOn = saved.leaveReminders || saved.eveningHeadsUp || saved.morningBriefing;
+  const anyOn =
+    saved.leaveReminders || saved.eveningHeadsUp || saved.morningBriefing || saved.bedtimeReminder;
   const status = useLiveQuery(
     isFocused
-      ? `reminders-${JSON.stringify([saved.leaveReminders, saved.eveningHeadsUp, saved.eveningMinutes, saved.morningBriefing])}`
+      ? `reminders-${JSON.stringify([saved.leaveReminders, saved.eveningHeadsUp, saved.eveningMinutes, saved.morningBriefing, saved.bedtimeReminder, saved.sleepMinutes])}`
       : null,
     async () => ({ access: await notificationAccess(), next: nextLeaveReminder(new Date()) }),
     STATUS_REFRESH_MS,
@@ -144,6 +145,56 @@ export function ReminderSettings({ saved }: { saved: PlannerSettings }) {
         </View>
       )}
 
+      <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+      <View style={styles.row}>
+        <View style={styles.flex}>
+          <ThemedText type="smallBold" style={styles.heading} accessibilityRole="header">
+            Bedtime
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            “Bed by …” the night before a class or exam, for enough sleep.
+          </ThemedText>
+          <DetailsToggle details="Half an hour before your bedtime: your sleep goal counted back from tomorrow's wake-up time. Nothing before a day off or a day with nothing planned." />
+        </View>
+        <Switch
+          value={saved.bedtimeReminder}
+          onValueChange={(bedtimeReminder) => change({ bedtimeReminder })}
+          trackColor={{ true: theme.accent }}
+          accessibilityLabel="Bedtime reminder"
+        />
+      </View>
+      {saved.bedtimeReminder && (
+        <View style={styles.timeRow} accessibilityRole="radiogroup">
+          <ThemedText type="small" themeColor="textSecondary">
+            Sleep goal
+          </ThemedText>
+          {SLEEP_GOALS.map((minutes) => {
+            const selected = saved.sleepMinutes === minutes;
+            return (
+              <Pressable
+                key={minutes}
+                onPress={() => change({ sleepMinutes: minutes })}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${minutes / 60} hours of sleep`}
+                hitSlop={4}
+                style={[
+                  styles.goal,
+                  { borderColor: theme.accent },
+                  selected && { backgroundColor: theme.accent },
+                ]}>
+                <ThemedText
+                  type="smallBold"
+                  style={{ color: selected ? theme.onAccent : theme.accent }}>
+                  {minutes / 60} h
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
       {isSample && (
         <ThemedText type="small" themeColor="textSecondary">
           Notifications are off while you look at sample data.
@@ -228,6 +279,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  goal: {
+    minWidth: 52,
+    minHeight: 36,
+    paddingHorizontal: Spacing.two,
+    borderWidth: 1.5,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   time: {
     minWidth: 72,

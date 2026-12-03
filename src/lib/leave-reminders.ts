@@ -72,10 +72,28 @@ function leaveMs(option: CommuteRoute): number {
   return option.rides[0].departsAt.getTime() - option.walkToFirstStopMinutes * MS_PER_MINUTE;
 }
 
-/** The latest bus you can still catch that gets you there in time, like the Day tab's default. */
-export function chooseBusOption(route: CommuteRoute, now: Date): CommuteRoute | null {
+/** A bus that gets you there earlier than this isn't a real choice (a night bus on a holiday). */
+export const MAX_EARLY_ARRIVAL_MINUTES = 45;
+
+/**
+ * The latest bus you can still catch that gets you there in time, like the Day tab's default.
+ * With `arriveBy`, buses that get you there more than 45 minutes early don't count: on a day
+ * with almost no service (Thanksgiving), Google's only bus can be hours too early.
+ */
+export function chooseBusOption(
+  route: CommuteRoute,
+  now: Date,
+  arriveBy?: Date,
+): CommuteRoute | null {
+  const earliestUseful =
+    arriveBy === undefined
+      ? Number.NEGATIVE_INFINITY
+      : arriveBy.getTime() - MAX_EARLY_ARRIVAL_MINUTES * MS_PER_MINUTE;
   const options = (route.options.length > 0 ? route.options : [route]).filter(
-    (option) => option.rides.length > 0 && leaveMs(option) > now.getTime(),
+    (option) =>
+      option.rides.length > 0 &&
+      leaveMs(option) > now.getTime() &&
+      leaveMs(option) + option.minutes * MS_PER_MINUTE >= earliestUseful,
   );
   return options.reduce<CommuteRoute | null>(
     (latest, option) => (latest === null || leaveMs(option) > leaveMs(latest) ? option : latest),

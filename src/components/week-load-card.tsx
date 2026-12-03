@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useCourseColor, useTheme } from '@/hooks/use-theme';
 import { formatDuration, formatShortDuration, relativeDayName } from '@/lib/format';
+import { isFinal } from '@/lib/homework-plan';
 import { WEEKDAYS } from '@/lib/schedule';
 import type { TodoItem } from '@/lib/todos';
 import {
@@ -146,7 +147,7 @@ function DayDetails({ day, now, color }: { day: DayLoad; now: Date; color: strin
             ) : null}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {formatDuration(minutes)}
+            {isFinal(todo) ? 'studied before' : formatDuration(minutes)}
           </ThemedText>
         </View>
       ))}

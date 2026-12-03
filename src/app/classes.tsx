@@ -215,6 +215,7 @@ export default function ClassesScreen() {
         <ClassCalendar
           classes={state.classes}
           exams={exams}
+          semester={state.semester}
           now={now}
           onPressClass={openClass}
           onPressExam={openExam}

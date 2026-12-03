@@ -146,9 +146,20 @@ const ASSIGNMENT_WORDS =
 const WORK_SESSION_WORDS =
   /\b(work( on)?|study|studying|review|reminder|office hours?|todo|to-do)\b/i;
 
-/** True for titles like "CS 124 MT 1", "MATH 241 Quiz 3", or "Final Exam". */
+// Titles with an exam word that aren't exams: "Final project presentation", "Exam review session".
+const NOT_EXAM_WORDS =
+  /\b(projects?|presentations?|review|paper|essay|report|draft|proposal|portfolio|study group|office hours?|grades?)\b/i;
+
+/** True for titles like "CS 124 MT 1", "MATH 241 Quiz 3", or "Final Exam", but not "Final project". */
 export function looksLikeExam(title: string): boolean {
-  return EXAM_WORDS.test(title);
+  return EXAM_WORDS.test(title) && !NOT_EXAM_WORDS.test(title);
+}
+
+/** How long an exam with no end time lasts: a final 3 hours, a quiz 1, anything else 2. */
+export function defaultExamMinutes(title: string): number {
+  if (/\bfinal\b/i.test(title)) return 180;
+  if (/\bquiz\b/i.test(title)) return 60;
+  return 120;
 }
 
 /** Sorts one group with keyword rules: repeating with a room is a class, and so on. */

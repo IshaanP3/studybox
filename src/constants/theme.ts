@@ -11,10 +11,11 @@ export const Colors = {
     backgroundElement: 'rgba(255, 255, 255, 0.82)',
     backgroundSelected: '#FFE2D1',
     textSecondary: '#6B6380',
-    accent: '#F2551A',
+    // Darker than the brand orange so small text and white-on-orange buttons stay readable.
+    accent: '#C2410C',
     onAccent: '#FFFFFF',
-    danger: '#E5484D',
-    success: '#16A34A',
+    danger: '#C53030',
+    success: '#15803D',
     border: '#EADCD2',
   },
   dark: {

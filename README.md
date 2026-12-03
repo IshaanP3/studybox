@@ -21,22 +21,37 @@ StudyBox is an iPhone app that plans a college student's day, so you don't have 
 
 You need [Node.js](https://nodejs.org) 20 or newer, and Expo Go on your iPhone with Expo SDK 58 support (currently the TestFlight beta of Expo Go).
 
+Get the code and install its packages:
+
 ```bash
+git clone https://github.com/IshaanP3/studybox.git
+cd studybox
 npm install
 ```
 
 ### API keys
 
-StudyBox uses four free services. Copy `.env.example` to `.env` and fill in your own keys:
+StudyBox uses four free services. Copy `.env.example` to `.env`:
 
-| Variable                          | Used for                          | Get one at                                      |
-| --------------------------------- | --------------------------------- | ----------------------------------------------- |
-| `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` | Walking times                     | https://mapsplatform.google.com/maps-demo-key/  |
-| `EXPO_PUBLIC_MTD_API_KEY`         | Live buses and departures         | https://mtd.dev/account/keys                    |
-| `EXPO_PUBLIC_DEEPGRAM_API_KEY`    | Voice input on the mic button     | https://console.deepgram.com                    |
-| `EXPO_PUBLIC_GEMINI_API_KEY`      | Reading photos, cleaning up notes | https://aistudio.google.com/apikey              |
+```bash
+cp .env.example .env              # Mac or Linux
+Copy-Item .env.example .env       # Windows PowerShell
+```
+
+Then fill in your own keys:
+
+| Variable                          | Used for                                       | Get one at                                     |
+| --------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` | Walking and bus directions, saved-place lookup | https://mapsplatform.google.com/maps-demo-key/ |
+| `EXPO_PUBLIC_MTD_API_KEY`         | Live buses and departures                      | https://mtd.dev/account/keys                   |
+| `EXPO_PUBLIC_DEEPGRAM_API_KEY`    | Voice input on the mic button                  | https://console.deepgram.com                   |
+| `EXPO_PUBLIC_GEMINI_API_KEY`      | Reading photos, cleaning up notes              | https://aistudio.google.com/apikey             |
 
 `.env` is ignored by git, so your keys never reach GitHub. Restart the dev server after changing it. The app still opens without keys; only the features that need them stop working.
+
+### Canvas
+
+Canvas homework needs no key in `.env`. In the app, tap the gear on the Day tab to open Settings, and paste your Canvas Calendar Feed link (in Canvas: Calendar, then Calendar Feed). Once it's connected, you can also add a Canvas access token there, which checks off work you turn in and flags missing work.
 
 ## Run
 
@@ -57,3 +72,33 @@ npm test
 npx tsc --noEmit
 npx expo lint
 ```
+
+`npm test` never reaches the internet. To check that the real services (weather, dining, MTD, Google Maps, Gemini) still answer the way the app expects, using the keys in `.env`:
+
+```bash
+npm run test:live
+```
+
+Checks whose key is missing are skipped.
+
+## Checking screens in a browser
+
+StudyBox is an iPhone app, but its screens can also be looked at in a browser, which is handy for checking a layout without the phone:
+
+```bash
+npm run web:build
+npm run web:serve
+```
+
+Then open http://localhost:8765 and pick **Try with sample data**. A few small `.web.tsx` files stand in for iPhone-only parts; the iPhone never loads them.
+
+What doesn't work in the browser:
+
+- **MTD buses and dining hours:** the browser blocks MTD's and University Housing's sites, so there are no live bus times, and Dorm says it couldn't load dining hours.
+- **iPhone icons:** they draw nothing, so some buttons (like Send feedback) are empty circles.
+- **The map:** the Map tab and the small route map are grey placeholders.
+- **Liquid Glass:** cards are plain, and the tab bar is a simple one with text labels.
+- **Date and time pickers:** they're blank; edit dates on the phone.
+- **Notifications and the iPhone calendar.**
+
+The build in `dist/` contains the API keys from `.env`, so it stays out of git. Delete it when you're done, and never put it online.

@@ -5,6 +5,8 @@ import { homeOrigin } from '@/hooks/use-commute-plan';
 import { weatherPlace } from '@/hooks/use-weather';
 import { shownLeaveAt } from '@/lib/commute';
 import {
+  bedtimeReminder,
+  capReminders,
   eveningHeadsUp,
   type FirstTrip,
   morningBriefing,
@@ -49,6 +51,7 @@ import {
   startOfDay,
   type TravelMode,
 } from '@/lib/schedule';
+import type { Semester } from '@/lib/semester';
 import { examEvents, type TodoItem } from '@/lib/todos';
 import { cachedForecast, type TripWeather, type WeatherHour, weatherForTrip } from '@/lib/weather';
 import { useFavorites } from '@/state/favorites-context';
@@ -80,7 +83,7 @@ async function planTrip(
       legRouteRequest(leg, 'bus', bufferMinutes),
       GOOGLE_MAPS_API_KEY,
     );
-    const bus = chooseBusOption(route, now);
+    const bus = chooseBusOption(route, now, arriveByTime(leg.classStartsAt, bufferMinutes));
     if (bus !== null) {
       return { mode: 'bus', route: bus, weather: weatherFor(bus.minutes) };
     }
@@ -103,8 +106,10 @@ export async function planLeaveReminders(
   settings: PlannerSettings,
   now: Date,
   forecast: WeatherHour[] | null,
+  semester?: Semester,
 ): Promise<LeaveReminder[]> {
-  const trip = chooseTrip(classes, now, exams);
+  // With semester dates, a day off has no class trip, so no leave reminders.
+  const trip = chooseTrip(classes, now, exams, semester);
   if (trip.kind === 'none' || GOOGLE_MAPS_API_KEY === '') {
     return [];
   }
@@ -135,6 +140,7 @@ export async function planFirstTrip({
   day,
   now,
   forecast,
+  semester,
 }: {
   classes: ClassMeeting[];
   exams: DatedEvent[];
@@ -143,8 +149,9 @@ export async function planFirstTrip({
   day: Date;
   now: Date;
   forecast: WeatherHour[] | null;
+  semester?: Semester;
 }): Promise<FirstTrip | null> {
-  const [first] = classDayOn(day, classes, exams).classes;
+  const [first] = classDayOn(day, classes, exams, semester).classes;
   if (first === undefined) {
     return null;
   }
@@ -238,11 +245,16 @@ export function useLeaveReminders(): void {
     if (ready === null || prepMinutes === null || running.current) {
       return;
     }
-    const { settings } = ready;
+    const { settings, semester } = ready;
     const classes = tripMeetings(ready.classes, ready.places);
     running.current = true;
     try {
-      if (!settings.leaveReminders && !settings.eveningHeadsUp && !settings.morningBriefing) {
+      if (
+        !settings.leaveReminders &&
+        !settings.eveningHeadsUp &&
+        !settings.morningBriefing &&
+        !settings.bedtimeReminder
+      ) {
         await cancelLeaveReminders();
         return;
       }
@@ -253,7 +265,7 @@ export function useLeaveReminders(): void {
       // Without the forecast, notifications still go out, just without the weather.
       const forecast = await cachedForecast(weatherPlace(settings)).catch(() => null);
       const reminders = settings.leaveReminders
-        ? await planLeaveReminders(classes, exams, settings, now, forecast)
+        ? await planLeaveReminders(classes, exams, settings, now, forecast, semester)
         : [];
       // Each day's first trip is planned once, even when both summaries need it.
       const trips = new Map<number, Promise<FirstTrip | null>>();
@@ -261,7 +273,7 @@ export function useLeaveReminders(): void {
         const key = startOfDay(day).getTime();
         const trip =
           trips.get(key) ??
-          planFirstTrip({ classes, exams, settings, prepMinutes, day, now, forecast });
+          planFirstTrip({ classes, exams, settings, prepMinutes, day, now, forecast, semester });
         trips.set(key, trip);
         return trip;
       };
@@ -287,7 +299,20 @@ export function useLeaveReminders(): void {
           }
         }
       }
-      await replaceLeaveReminders(reminders);
+      if (settings.bedtimeReminder) {
+        // Tonight's, for tomorrow's wake-up (today's own bedtime has passed by the time it matters).
+        for (const day of [now, addDays(now, 1)]) {
+          const bedtime = bedtimeReminder({
+            trip: await firstTrip(day),
+            sleepMinutes: settings.sleepMinutes,
+            now,
+          });
+          if (bedtime !== null) {
+            reminders.push(bedtime);
+          }
+        }
+      }
+      await replaceLeaveReminders(capReminders(reminders));
     } finally {
       running.current = false;
     }

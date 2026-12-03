@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { type CancelRequest, canCancel, ClassCancelBar } from '@/components/class-cancel-bar';
 import { GlassCard } from '@/components/glass-card';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -31,6 +32,7 @@ import {
   startOfDay,
   WEEKDAYS,
 } from '@/lib/schedule';
+import type { Semester } from '@/lib/semester';
 
 const HOUR_HEIGHT = 52;
 const GRID_HEIGHT = (CALENDAR_END_HOUR - CALENDAR_START_HOUR) * HOUR_HEIGHT;
@@ -46,6 +48,8 @@ type CalendarMode = 'day' | 'week';
 type ClassCalendarProps = {
   classes: ClassMeeting[];
   exams: DatedEvent[];
+  /** Semester dates: no classes on days off or cancelled dates. */
+  semester?: Semester;
   now: Date;
   onPressClass: (meeting: ClassMeeting) => void;
   onPressExam: (exam: DatedEvent) => void;
@@ -55,6 +59,7 @@ type ClassCalendarProps = {
 export function ClassCalendar({
   classes,
   exams,
+  semester,
   now,
   onPressClass,
   onPressExam,
@@ -75,7 +80,14 @@ export function ClassCalendar({
   const pageDate = (offset: number) =>
     mode === 'day' ? addDays(today, offset) : addDays(startOfWeek(today), offset * 7);
 
-  const meetingsOn = (date: Date) => classDayOn(date, classes, exams).classes;
+  const meetingsOn = (date: Date) => classDayOn(date, classes, exams, semester).classes;
+  const [cancelRequest, setCancelRequest] = useState<CancelRequest | null>(null);
+  const askCancel = (meeting: ClassMeeting, date: Date) => {
+    if (canCancel(meeting, examById)) {
+      Haptics.selectionAsync().catch(() => undefined);
+      setCancelRequest({ meeting, date });
+    }
+  };
   const pressMeeting = (meeting: ClassMeeting) => {
     const exam = examById.get(meeting.id);
     if (exam !== undefined) {
@@ -149,6 +161,7 @@ export function ClassCalendar({
       <ThemedText type="smallBold" style={styles.title} accessibilityRole="header">
         {title}
       </ThemedText>
+      <ClassCancelBar request={cancelRequest} onClose={() => setCancelRequest(null)} />
 
       <View onLayout={measure}>
         {width > 0 && (
@@ -177,6 +190,7 @@ export function ClassCalendar({
                         width={width - LABEL_WIDTH}
                         nowMinutes={isSameDay(date, now) ? minutesOf(now) : null}
                         onPress={pressMeeting}
+                        onLongPress={(meeting) => askCancel(meeting, date)}
                       />
                     </TimeGrid>
                   ) : (
@@ -187,6 +201,7 @@ export function ClassCalendar({
                       meetingsOn={meetingsOn}
                       examIds={examById}
                       onPress={pressMeeting}
+                      onLongPress={askCancel}
                     />
                   )}
                 </View>
@@ -259,6 +274,7 @@ function DayColumn({
   nowMinutes,
   compact = false,
   onPress,
+  onLongPress,
 }: {
   meetings: ClassMeeting[];
   examIds: Map<string, DatedEvent>;
@@ -266,6 +282,7 @@ function DayColumn({
   nowMinutes: number | null;
   compact?: boolean;
   onPress: (meeting: ClassMeeting) => void;
+  onLongPress?: (meeting: ClassMeeting) => void;
 }) {
   const theme = useTheme();
   const courseColorOf = useCourseColor();
@@ -285,6 +302,10 @@ function DayColumn({
           <Pressable
             key={`${meeting.id}:${meeting.startMinutes}`}
             onPress={() => onPress(meeting)}
+            onLongPress={onLongPress && (() => onLongPress(meeting))}
+            accessibilityHint={
+              onLongPress && !isExam ? 'Long-press to cancel it for this day only' : undefined
+            }
             accessibilityRole="button"
             accessibilityLabel={`${isExam ? 'Exam: ' : ''}${meeting.name}, ${formatMinutesOfDay(meeting.startMinutes)} to ${formatMinutesOfDay(meeting.endMinutes)}, ${meeting.building || 'no location'}`}
             style={({ pressed }) => [
@@ -333,6 +354,7 @@ function WeekPage({
   meetingsOn,
   examIds,
   onPress,
+  onLongPress,
 }: {
   weekStart: Date;
   width: number;
@@ -340,6 +362,7 @@ function WeekPage({
   meetingsOn: (date: Date) => ClassMeeting[];
   examIds: Map<string, DatedEvent>;
   onPress: (meeting: ClassMeeting) => void;
+  onLongPress: (meeting: ClassMeeting, date: Date) => void;
 }) {
   const theme = useTheme();
   const columnWidth = (width - LABEL_WIDTH) / 7;
@@ -373,6 +396,7 @@ function WeekPage({
             nowMinutes={isSameDay(day, now) ? minutesOf(now) : null}
             compact
             onPress={onPress}
+            onLongPress={(meeting) => onLongPress(meeting, day)}
           />
         ))}
       </TimeGrid>

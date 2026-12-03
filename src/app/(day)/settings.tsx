@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { ActionButton } from '@/components/action-button';
+import { BackupSettings } from '@/components/backup-settings';
 import { CanvasSettings } from '@/components/canvas-settings';
 import { FeedbackSettings } from '@/components/feedback';
 import { Field, TextField } from '@/components/form-field';
@@ -10,6 +11,7 @@ import { Screen } from '@/components/screen';
 import { ReminderSettings } from '@/components/reminder-settings';
 import { SampleDataSettings } from '@/components/sample-data-settings';
 import { SavedPlacesSettings } from '@/components/saved-places-settings';
+import { SemesterSettings } from '@/components/semester-settings';
 import { LoadingCard, MessageCard } from '@/components/status-card';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -53,6 +55,8 @@ export default function SettingsScreen() {
       <SettingsForm saved={state.settings} />
       <SavedPlacesSettings />
       <ReminderSettings saved={state.settings} />
+      <SemesterSettings />
+      <BackupSettings />
       <CanvasSettings saved={state.settings} />
       <FeedbackSettings />
       <SampleDataSettings />

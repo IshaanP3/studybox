@@ -33,7 +33,7 @@ If the **Project** section below is still empty, this is the first session. Befo
 - **Name:** StudyBox, published at https://github.com/IshaanP3/studybox.
 - **Vision:** A daily planner for Ishaan's student life that replaces checking several apps every day: it tells them what time to wake up (from their own prep time) and when to leave (walking via Google Maps, or the next MTD bus), reads and adds Google Calendar events through the iPhone's calendar (including by voice), shows what is due from Canvas as a homework checklist, and suggests when to do homework. Liquid Glass styling on iOS.
 - **Platform:** iPhone app built with Expo (React Native + TypeScript) on Windows, run through Expo Go (Ishaan's is the TestFlight beta). Expo SDK 58 (beta), to match Ishaan's Expo Go. No Mac, so no Xcode build for now; the same code can become an Xcode development build later. Classmates try it by scanning the QR code in Expo Go, or on Ishaan's phone.
-- **Current milestone:** Test session on 2026-10-26: try each untested feature on the phone, one at a time, from the checklist in PLAN.md Next.
+- **Current milestone:** Finals pieces before Fri Dec 11, in the order in PLAN.md Next: semester dates and finals on the + card (Tue Dec 1), one study plan across all finals (Thu Dec 3), then one phone sitting for everything not yet tried (Sat Dec 5).
 
 ## Keeping PLAN.md
 

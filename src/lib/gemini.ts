@@ -136,7 +136,7 @@ const MAX_EVENTS_FOR_GEMINI = 150;
 
 const SORT_INSTRUCTIONS = `A University of Illinois Urbana-Champaign student is importing their calendar into a planner. Sort each numbered calendar event into one category:
 - "class": a regular class meeting that repeats every week, like a lecture, lab, discussion, or section.
-- "exam": a one-time exam, midterm, quiz, test, or final. "MT" means midterm.
+- "exam": a one-time exam, midterm, quiz, test, or final. "MT" means midterm. A project, presentation, review session, or paper is not an exam.
 - "assignment": something to finish or turn in, like homework, an MP, an essay, or anything "due".
 - "other": everything else, such as social events, clubs, work shifts, reminders, office hours, and study sessions.
 

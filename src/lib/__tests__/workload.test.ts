@@ -58,6 +58,14 @@ describe('weekWorkload', () => {
     expect(crunchDay(days)?.date.getDate()).toBe(28);
   });
 
+  it('doesn’t count a final’s study time on the final’s day (it’s planned over the days before)', () => {
+    const final = todo('MATH 241 Final', new Date(2026, 9, 30, 8), 900, { kind: 'exam' });
+    const withFinal = weekWorkload([...todos, final], now);
+    expect(withFinal[4].minutes).toBe(0);
+    expect(withFinal[4].items.map(({ todo: item }) => item.id)).toEqual(['MATH 241 Final']);
+    expect(crunchDay(withFinal)?.date.getDate()).toBe(28); // still the midterm's day
+  });
+
   it('has no crunch in a light week', () => {
     expect(crunchDay(weekWorkload(todos.slice(0, 1), now))).toBeUndefined();
   });

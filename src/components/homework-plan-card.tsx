@@ -1,7 +1,9 @@
 import { SymbolView } from 'expo-symbols';
+import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ActionButton } from '@/components/action-button';
+import { AddAllSheet, suggestedRows } from '@/components/add-all-sheet';
 import { DetailsToggle } from '@/components/details-toggle';
 import { GlassCard } from '@/components/glass-card';
 import { StartTimerButton } from '@/components/study-timer';
@@ -17,7 +19,15 @@ import {
   formatWhen,
   relativeDayName,
 } from '@/lib/format';
-import { PLAN_DAYS, planHomework, type PlannedTodo, type StudyBlock } from '@/lib/homework-plan';
+import {
+  DAILY_CAP_MINUTES,
+  FINALS_PLAN_DAYS,
+  isFinal,
+  PLAN_DAYS,
+  planHomework,
+  type PlannedTodo,
+  type StudyBlock,
+} from '@/lib/homework-plan';
 import { tripMeetings } from '@/lib/places';
 import type { TodoItem } from '@/lib/todos';
 import { usePlanner } from '@/state/planner-context';
@@ -47,6 +57,7 @@ export function HomeworkPlanCard({ todos }: { todos: TodoItem[] }) {
   const planner = usePlanner();
   const calendar = usePhoneEvents();
   const { add: addToCalendar, addingId, message } = useAddStudySessions();
+  const [showAddAll, setShowAddAll] = useState(false);
   const now = new Date();
 
   if (calendar.status === 'loading' || calendar.status === 'idle') {
@@ -71,11 +82,46 @@ export function HomeworkPlanCard({ todos }: { todos: TodoItem[] }) {
         : [],
     calendarBusy: calendar.status === 'ready' ? calendar.data : [],
     now,
+    semester: planner.state.status === 'ready' ? planner.state.semester : undefined,
   });
+
+  const finals = plan.filter((planned) => isFinal(planned.todo));
+  const sessionMinutes = (planned: PlannedTodo) =>
+    planned.sessions.reduce(
+      (sum, session) => sum + (session.end.getTime() - session.start.getTime()) / MS_PER_MINUTE,
+      0,
+    );
+  const finalsPlanned = finals.reduce((sum, planned) => sum + sessionMinutes(planned), 0);
+  const finalsUnplanned = finals.reduce((sum, planned) => sum + planned.unplannedMinutes, 0);
+  const suggestedCount = new Set(suggestedRows(plan).map((row) => row.planned.todo.id)).size;
 
   return (
     <GlassCard style={styles.card}>
-      <PlanHeader />
+      <PlanHeader hasFinals={finals.length > 0} />
+      {finals.length > 0 && (
+        <ThemedText type="smallBold">
+          {[
+            `Finals: ${finals.length}`,
+            `${formatDuration(finalsPlanned)} planned`,
+            finalsUnplanned > 0 ? `${formatDuration(finalsUnplanned)} didn’t fit` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </ThemedText>
+      )}
+      {suggestedCount >= 2 && (
+        <ActionButton
+          label="Add all to Calendar"
+          onPress={() => setShowAddAll(true)}
+          accessibilityHint="Shows every planned session, so you can untick any before adding them"
+        />
+      )}
+      <AddAllSheet
+        visible={showAddAll}
+        plan={plan}
+        now={now}
+        onClose={() => setShowAddAll(false)}
+      />
       {calendar.status === 'error' && (
         <ThemedText type="small" themeColor="textSecondary">
           {calendar.message} Until then, this plan only works around your classes and exams.
@@ -108,7 +154,7 @@ export function HomeworkPlanCard({ todos }: { todos: TodoItem[] }) {
   );
 }
 
-function PlanHeader() {
+function PlanHeader({ hasFinals = false }: { hasFinals?: boolean }) {
   const theme = useTheme();
   return (
     <View>
@@ -119,7 +165,9 @@ function PlanHeader() {
         </ThemedText>
       </View>
       <ThemedText type="small" themeColor="textSecondary">
-        Work due this week, fitted into your free time.
+        {hasFinals
+          ? `Work due this week and finals in the next ${FINALS_PLAN_DAYS} days, fitted into your free time.`
+          : 'Work due this week, fitted into your free time.'}
       </ThemedText>
       <DetailsToggle
         details={`Each item gets its estimated time in sessions of up to ${MAX_SESSION_MINUTES / 60} hours, in free time between 9 AM and 10 PM. Studying for an exam is spread over the days before it.`}
@@ -143,7 +191,7 @@ function PlanRow({
 }) {
   const theme = useTheme();
   const courseColorOf = useCourseColor();
-  const { todo, estimate, sessions, status, unplannedMinutes } = planned;
+  const { todo, estimate, sessions, status, unplannedMinutes, limitedByCap } = planned;
   const worked = todo.minutesWorked ?? 0;
   const due = new Date(todo.dueAt ?? now);
   return (
@@ -183,7 +231,12 @@ function PlanRow({
           <ThemedText type="smallBold">{describeSession(session, now)}</ThemedText>
         </View>
       ))}
-      {status === 'no-time' ? (
+      {limitedByCap && unplannedMinutes > 0 ? (
+        <ThemedText type="small" style={{ color: theme.danger }}>
+          Your days before {todo.kind === 'exam' ? 'it' : 'it’s due'} are full (
+          {DAILY_CAP_MINUTES / 60} h a day). {formatDuration(unplannedMinutes)} didn&apos;t fit.
+        </ThemedText>
+      ) : status === 'no-time' ? (
         <ThemedText type="small" style={{ color: theme.danger }}>
           {todo.kind === 'exam'
             ? 'No free time fits before the exam.'

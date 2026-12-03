@@ -12,7 +12,7 @@ import { useAppMode } from '@/state/app-mode-context';
 /** Switches to a made-up student's week (to hand the phone to someone) and back. */
 export function SampleDataSettings() {
   const theme = useTheme();
-  const { mode, enterSample, exitSample } = useAppMode();
+  const { mode, enterSample, exitSample, showWelcomeAgain } = useAppMode();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isSample = mode === 'sample';
@@ -48,6 +48,13 @@ export function SampleDataSettings() {
           busy={busy}
           onPress={toggle}
         />
+        <ActionButton
+          label="Show intro again"
+          variant="secondary"
+          disabled={busy}
+          onPress={showWelcomeAgain}
+          accessibilityHint="Opens the welcome cards a new user sees. Your data stays as it is."
+        />
       </View>
       {error !== null && (
         <ThemedText type="small" style={{ color: theme.danger }}>
@@ -67,5 +74,7 @@ const styles = StyleSheet.create({
   },
   buttons: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
   },
 });

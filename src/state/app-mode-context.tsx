@@ -29,6 +29,10 @@ type AppModeContextValue = {
   exitSample: () => Promise<void>;
   /** Closes the welcome cards for good. */
   finishWelcome: () => Promise<void>;
+  /** True while the welcome cards are open again from Settings. */
+  replayingWelcome: boolean;
+  /** Opens the welcome cards again without touching any saved data. */
+  showWelcomeAgain: () => void;
 };
 
 const AppModeContext = createContext<AppModeContextValue | null>(null);
@@ -37,6 +41,7 @@ const AppModeContext = createContext<AppModeContextValue | null>(null);
 export function AppModeProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<AppMode>('loading');
   const [welcomeSeen, setWelcomeSeen] = useState<boolean | null>(null);
+  const [replayingWelcome, setReplayingWelcome] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,6 +81,7 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
       saveWelcomeSeen(),
     ]);
     setWelcomeSeen(true);
+    setReplayingWelcome(false);
     setMode('sample');
   };
 
@@ -88,10 +94,22 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
   const finishWelcome = async () => {
     await saveWelcomeSeen();
     setWelcomeSeen(true);
+    setReplayingWelcome(false);
   };
 
+  const showWelcomeAgain = () => setReplayingWelcome(true);
+
   return (
-    <AppModeContext.Provider value={{ mode, welcomeSeen, enterSample, exitSample, finishWelcome }}>
+    <AppModeContext.Provider
+      value={{
+        mode,
+        welcomeSeen,
+        enterSample,
+        exitSample,
+        finishWelcome,
+        replayingWelcome,
+        showWelcomeAgain,
+      }}>
       {children}
     </AppModeContext.Provider>
   );

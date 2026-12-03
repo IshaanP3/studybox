@@ -8,9 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfettiBurst } from '@/components/confetti-burst';
 import { DetailsToggle } from '@/components/details-toggle';
+import { ExamWherePrompt } from '@/components/exam-where-prompt';
 import { StartTimerButton } from '@/components/study-timer';
 import { Tag } from '@/components/tag';
 import { GlassCard } from '@/components/glass-card';
+import { GradesSheet } from '@/components/grades-sheet';
 import { InsightsSheet } from '@/components/insights-sheet';
 import { HomeworkPlanCard } from '@/components/homework-plan-card';
 import { QuickAddCard } from '@/components/quick-add-card';
@@ -64,6 +66,7 @@ export default function TodoScreen() {
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [showInsights, setShowInsights] = useState(false);
+  const [showGrades, setShowGrades] = useState(false);
   // The to-do just checked off, while asking how long it took.
   const [askingTimeFor, setAskingTimeFor] = useState<string | null>(null);
 
@@ -190,6 +193,21 @@ export default function TodoScreen() {
               Insights
             </ThemedText>
           </Pressable>
+          <Pressable
+            onPress={() => setShowGrades(true)}
+            accessibilityRole="button"
+            accessibilityHint="Shows what you need on each final for the grade you want"
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.insightsButton,
+              { borderColor: theme.accent },
+              pressed && styles.pressed,
+            ]}>
+            <SymbolView name="graduationcap.fill" size={14} tintColor={theme.accent} />
+            <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              Grades
+            </ThemedText>
+          </Pressable>
         </View>
         {askingTodo !== undefined && !adding && (
           <TimeTakenPrompt
@@ -234,9 +252,6 @@ export default function TodoScreen() {
             onCancel={() => setAdding(false)}
           />
         )}
-
-        {sections.length > 0 && !adding && <WeekLoadCard todos={state.todos} />}
-        {sections.length > 0 && !adding && <HomeworkPlanCard todos={state.todos} />}
 
         {sections.length === 0 && !adding && done.length > 0 && (
           <MessageCard
@@ -288,6 +303,10 @@ export default function TodoScreen() {
           </GlassCard>
         ))}
 
+        {/* The planning cards come after the list, so what's due next is the first thing seen. */}
+        {sections.length > 0 && !adding && <WeekLoadCard todos={state.todos} />}
+        {sections.length > 0 && !adding && <HomeworkPlanCard todos={state.todos} />}
+
         {done.length > 0 && (
           <GlassCard>
             <Pressable
@@ -320,6 +339,11 @@ export default function TodoScreen() {
       </Screen>
 
       <InsightsSheet visible={showInsights} onClose={() => setShowInsights(false)} />
+      <GradesSheet
+        visible={showGrades}
+        onClose={() => setShowGrades(false)}
+        courseCodes={courseCodesOf(state.todos)}
+      />
       {!adding && (
         <AddButton
           bottom={insets.bottom + TabBarHeight + Spacing.three}
@@ -405,14 +429,14 @@ function TodoRow({
           </ThemedText>
         ) : null}
         {due !== null && (
-          <ThemedText
-            type="small"
-            themeColor="textSecondary"
-            style={overdue && { color: theme.danger }}>
+          <ThemedText type="smallBold" style={overdue && { color: theme.danger }}>
             {todo.kind === 'exam'
               ? [`Exam ${formatWhen(due, now)}`, todo.location].filter(Boolean).join(' · ')
               : formatDue(due, now)}
           </ThemedText>
+        )}
+        {todo.kind === 'exam' && !todo.done && !todo.location?.trim() && (
+          <ExamWherePrompt todo={todo} />
         )}
         {tag !== null && (
           <View style={styles.tag}>
@@ -445,6 +469,13 @@ function TodoRow({
       </Pressable>
     </Animated.View>
   );
+}
+
+/** The course codes on To-Do, like "CS 124", once each and in order, for the Grades sheet. */
+function courseCodesOf(todos: TodoItem[]): string[] {
+  return [
+    ...new Set(todos.flatMap((todo) => (todo.course?.trim() ? [todo.course.trim()] : []))),
+  ].sort();
 }
 
 /** After checking something off: one tap to log how long it took, so estimates learn. */

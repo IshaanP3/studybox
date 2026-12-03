@@ -81,7 +81,7 @@ export default function MapScreen() {
   // The same trip the Day tab shows: from home in the morning, from here between classes.
   const upcomingTrip =
     state.status === 'ready'
-      ? chooseTrip(tripMeetings(state.classes, state.places), new Date(), exams)
+      ? chooseTrip(tripMeetings(state.classes, state.places), new Date(), exams, state.semester)
       : { kind: 'none' as const };
   const { target } = useTripTarget(upcomingTrip, settings);
   // No class at all, or the next one has no building: either way the Classes tab fixes it.

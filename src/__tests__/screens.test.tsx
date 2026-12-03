@@ -17,16 +17,21 @@ import { InsightsSheet } from '@/components/insights-sheet';
 import { Welcome } from '@/components/welcome';
 import { sampleWeek } from '@/lib/sample-data';
 import {
+  SAMPLE_SEMESTER,
   saveClasses,
   savePlaces,
   saveSampleMode,
+  saveSemester,
   saveSettings,
   saveTodos,
   setSampleStorage,
 } from '@/lib/storage';
 import { renderWithStores } from '@/test-utils/render-with-stores';
 
-/** Saves a week of classes, places, settings, and to-dos as this student's own data. */
+/**
+ * Saves a week of classes, places, settings, and to-dos as this student's own data, with a
+ * semester that's always in session, so the tests pass on break days and after finals too.
+ */
 async function saveWeek() {
   const week = sampleWeek(new Date());
   await Promise.all([
@@ -34,6 +39,7 @@ async function saveWeek() {
     savePlaces(week.places),
     saveSettings(week.settings),
     saveTodos(week.todos),
+    saveSemester(SAMPLE_SEMESTER),
   ]);
 }
 

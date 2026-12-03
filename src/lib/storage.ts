@@ -1,8 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { FALL_2026, isSemester, type Semester } from '@/lib/semester';
+
 import { buildingFromLocation } from '@/lib/class-import';
 import { type DiningDollars, isDiningDollars } from '@/lib/dining-dollars';
+import { type ExamChecklists, isExamChecklists } from '@/lib/exam-day';
 import { type FeedbackEntry, isFeedbackEntry } from '@/lib/feedback';
+import { type CourseGrade, DEFAULT_CUTOFFS, isCourseGrade } from '@/lib/grades';
 import { DEFAULT_HALL_INFO, type HallInfo, isHallInfo } from '@/lib/hall-info';
 import { DEFAULT_LAUNDRY, isLaundryState, type LaundryState } from '@/lib/laundry';
 import { isSavedPlace, type SavedPlace } from '@/lib/places';
@@ -27,6 +31,11 @@ export function setSampleStorage(on: boolean): void {
   keyPrefix = on ? SAMPLE_PREFIX : '';
 }
 
+/** Whether loads and saves go to the sample copy right now. */
+export function isSampleStorage(): boolean {
+  return keyPrefix === SAMPLE_PREFIX;
+}
+
 function storageKey(key: string): string {
   return `${keyPrefix}${key}`;
 }
@@ -34,14 +43,27 @@ function storageKey(key: string): string {
 const CLASSES_KEY = 'planner/classes/v1';
 const SETTINGS_KEY = 'planner/settings/v1';
 const PLACES_KEY = 'planner/places/v1';
+const SEMESTER_KEY = 'planner/semester/v1';
+// Sample mode's week has classes every week; your real data uses Fall 2026's dates.
+export const SAMPLE_SEMESTER: Semester = {
+  name: 'Sample week',
+  firstDay: '2000-01-01',
+  lastClassDay: '2099-12-31',
+  readingDay: '2099-12-31',
+  finalsStart: '2099-12-31',
+  finalsEnd: '2099-12-31',
+  daysOff: [],
+  cancelled: [],
+};
 
 export type PlannerData = {
   classes: ClassMeeting[];
   settings: PlannerSettings;
   places: SavedPlace[];
+  semester: Semester;
 };
 
-function isClassMeeting(value: unknown): value is ClassMeeting {
+export function isClassMeeting(value: unknown): value is ClassMeeting {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -126,6 +148,16 @@ function parseSettings(json: string | null): PlannerSettings {
       typeof parsed.morningBriefing === 'boolean'
         ? parsed.morningBriefing
         : DEFAULT_SETTINGS.morningBriefing,
+    bedtimeReminder:
+      typeof parsed.bedtimeReminder === 'boolean'
+        ? parsed.bedtimeReminder
+        : DEFAULT_SETTINGS.bedtimeReminder,
+    sleepMinutes:
+      typeof parsed.sleepMinutes === 'number' &&
+      parsed.sleepMinutes >= 4 * 60 &&
+      parsed.sleepMinutes <= 12 * 60
+        ? parsed.sleepMinutes
+        : DEFAULT_SETTINGS.sleepMinutes,
     setupHidden: parsed.setupHidden === true,
     canvasSkipped: parsed.canvasSkipped === true,
     eveningMinutes:
@@ -136,17 +168,28 @@ function parseSettings(json: string | null): PlannerSettings {
 }
 
 export async function loadPlannerData(): Promise<PlannerData> {
-  const [classesJson, settingsJson, placesJson] = await Promise.all([
+  const [classesJson, settingsJson, placesJson, semesterJson] = await Promise.all([
     AsyncStorage.getItem(storageKey(CLASSES_KEY)),
     AsyncStorage.getItem(storageKey(SETTINGS_KEY)),
     AsyncStorage.getItem(storageKey(PLACES_KEY)),
+    AsyncStorage.getItem(storageKey(SEMESTER_KEY)),
   ]);
+  const semester: unknown = semesterJson === null ? null : JSON.parse(semesterJson);
   const places: unknown = placesJson === null ? [] : JSON.parse(placesJson);
   return {
     classes: parseClasses(classesJson),
     settings: parseSettings(settingsJson),
     places: Array.isArray(places) ? places.filter(isSavedPlace) : [],
+    semester: isSemester(semester)
+      ? semester
+      : keyPrefix === SAMPLE_PREFIX
+        ? SAMPLE_SEMESTER
+        : FALL_2026,
   };
+}
+
+export async function saveSemester(semester: Semester): Promise<void> {
+  await AsyncStorage.setItem(storageKey(SEMESTER_KEY), JSON.stringify(semester));
 }
 
 export async function savePlaces(places: SavedPlace[]): Promise<void> {
@@ -174,6 +217,70 @@ export async function loadTodos(): Promise<TodoItem[]> {
 
 export async function saveTodos(todos: TodoItem[]): Promise<void> {
   await AsyncStorage.setItem(storageKey(TODOS_KEY), JSON.stringify(todos));
+}
+
+const GRADES_KEY = 'planner/grades/v1';
+
+/** Sample mode's courses, so a classmate sees the Grades sheet working right away. */
+export const SAMPLE_COURSE_GRADES: CourseGrade[] = [
+  {
+    course: 'MATH 241',
+    currentPercent: 88.4,
+    finalWeightPercent: 30,
+    goal: 'A-',
+    cutoffs: DEFAULT_CUTOFFS,
+  },
+  {
+    course: 'CS 124',
+    currentPercent: 95.2,
+    finalWeightPercent: 20,
+    goal: 'A',
+    cutoffs: DEFAULT_CUTOFFS,
+  },
+];
+
+/** Your courses on the Grades sheet; in sample mode with none saved, the sample courses. */
+export async function loadCourseGrades(): Promise<CourseGrade[]> {
+  const json = await AsyncStorage.getItem(storageKey(GRADES_KEY));
+  if (json === null) {
+    return keyPrefix === SAMPLE_PREFIX ? SAMPLE_COURSE_GRADES : [];
+  }
+  const parsed: unknown = JSON.parse(json);
+  return Array.isArray(parsed) ? parsed.filter(isCourseGrade) : [];
+}
+
+export async function saveCourseGrades(grades: CourseGrade[]): Promise<void> {
+  await AsyncStorage.setItem(storageKey(GRADES_KEY), JSON.stringify(grades));
+}
+
+// About your real data, so it isn't kept per sample copy.
+const LAST_BACKUP_KEY = 'app/last-backup/v1';
+
+/** When your data was last backed up from this phone, or null if never. */
+export async function loadLastBackupAt(): Promise<Date | null> {
+  const value = await AsyncStorage.getItem(LAST_BACKUP_KEY);
+  const date = value === null ? null : new Date(value);
+  return date !== null && Number.isFinite(date.getTime()) ? date : null;
+}
+
+export async function saveLastBackupAt(at: Date): Promise<void> {
+  await AsyncStorage.setItem(LAST_BACKUP_KEY, at.toISOString());
+}
+
+const EXAM_CHECKLIST_KEY = 'planner/exam-checklist/v1';
+
+/** What's ticked on each exam's what-to-bring list, by the exam's id. */
+export async function loadExamChecklists(): Promise<ExamChecklists> {
+  const json = await AsyncStorage.getItem(storageKey(EXAM_CHECKLIST_KEY));
+  if (json === null) {
+    return {};
+  }
+  const parsed: unknown = JSON.parse(json);
+  return isExamChecklists(parsed) ? parsed : {};
+}
+
+export async function saveExamChecklists(checklists: ExamChecklists): Promise<void> {
+  await AsyncStorage.setItem(storageKey(EXAM_CHECKLIST_KEY), JSON.stringify(checklists));
 }
 
 const TIMER_KEY = 'planner/timer/v1';

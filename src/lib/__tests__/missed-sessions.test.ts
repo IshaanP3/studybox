@@ -51,6 +51,35 @@ describe('isMissedSession', () => {
 });
 
 describe('planSessionMoves', () => {
+  it('never moves a session onto a day already at its 4-hour cap', () => {
+    // Monday evening is taken, and Tuesday already has 3 hours planned for an essay, so the
+    // missed 2-hour MP4 session would make Tuesday 5 hours: it stays unplaced instead.
+    const essay: TodoItem = {
+      id: 'essay',
+      title: 'Essay',
+      dueAt: iso(at(23, 59, 28)),
+      done: false,
+      createdAt: iso(at(9, 0, 20)),
+      studyBlocks: [{ start: iso(at(9, 0, 27)), end: iso(at(12, 0, 27)), eventId: 'event-2' }],
+    };
+    const busyMonday = { start: at(17), end: at(23) };
+    const [move] = planSessionMoves({
+      todos: [mp4(), essay],
+      classes: [],
+      calendarBusy: [busyMonday],
+      now,
+    });
+    expect(move.to).toBeNull();
+    // With room on Tuesday (no essay), the same session does move there.
+    const [roomy] = planSessionMoves({
+      todos: [mp4()],
+      classes: [],
+      calendarBusy: [busyMonday],
+      now,
+    });
+    expect(roomy.to?.start.getDate()).toBe(27);
+  });
+
   it('moves a missed session to the next gap long enough, around class', () => {
     // 5:00–5:45 is too short before the 6 PM lab; after it (plus a break), 7:15–9:15 fits.
     const [move] = planSessionMoves({ todos: [mp4()], classes: [evening], calendarBusy: [], now });

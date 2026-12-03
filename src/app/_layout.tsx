@@ -5,13 +5,13 @@ import AppTabs from '@/components/app-tabs';
 import { FeedbackButton, FeedbackForm } from '@/components/feedback';
 import { LeaveReminderScheduler } from '@/components/leave-reminder-scheduler';
 import { MorningCheckIn } from '@/components/morning-check-in';
-import { Welcome } from '@/components/welcome';
+import { WelcomeGate } from '@/components/welcome-gate';
 import { AppModeProvider, useAppMode } from '@/state/app-mode-context';
 import { FavoritesProvider } from '@/state/favorites-context';
 import { FeedbackProvider } from '@/state/feedback-context';
 import { FollowTripProvider } from '@/state/follow-trip-context';
 import { MorningProvider } from '@/state/morning-context';
-import { PlannerProvider, usePlanner } from '@/state/planner-context';
+import { PlannerProvider } from '@/state/planner-context';
 import { SessionMoverProvider } from '@/state/session-mover';
 import { TimerProvider } from '@/state/timer-context';
 import { TodoProvider } from '@/state/todo-context';
@@ -50,7 +50,11 @@ function PlannerData() {
               {mode === 'real' && <MorningCheckIn />}
               <SessionMoverProvider>
                 <FollowTripProvider>
-                  <WelcomeOrTabs />
+                  <WelcomeGate>
+                    <AppTabs />
+                    <FeedbackButton />
+                    <FeedbackForm />
+                  </WelcomeGate>
                 </FollowTripProvider>
               </SessionMoverProvider>
             </FavoritesProvider>
@@ -58,28 +62,5 @@ function PlannerData() {
         </TimerProvider>
       </TodoProvider>
     </PlannerProvider>
-  );
-}
-
-/** A fresh install (no classes, no home) starts with the welcome cards. */
-function WelcomeOrTabs() {
-  const { mode, welcomeSeen } = useAppMode();
-  const { state } = usePlanner();
-  if (mode === 'real' && welcomeSeen === false && state.status === 'loading') {
-    return null; // Wait to know whether this is a fresh install, so the tabs don't flash first.
-  }
-  const isEmpty =
-    state.status === 'ready' &&
-    state.classes.length === 0 &&
-    state.settings.homeAddress.trim() === '';
-  if (mode === 'real' && welcomeSeen === false && isEmpty) {
-    return <Welcome />;
-  }
-  return (
-    <>
-      <AppTabs />
-      <FeedbackButton />
-      <FeedbackForm />
-    </>
   );
 }

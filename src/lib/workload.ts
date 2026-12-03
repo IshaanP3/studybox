@@ -1,4 +1,5 @@
 import { estimateFor } from '@/lib/estimates';
+import { isFinal } from '@/lib/homework-plan';
 import { addDays, startOfDay } from '@/lib/schedule';
 import type { TodoItem } from '@/lib/todos';
 
@@ -15,7 +16,10 @@ export type DueItem = { todo: TodoItem; minutes: number };
 export type DayLoad = {
   /** Midnight at the start of the day. */
   date: Date;
-  /** Estimated time for everything due that day (for exams, study time), in minutes. */
+  /**
+   * Estimated time for everything due that day (for midterms, study time), in minutes. A final's
+   * studying is spread over the 10 days before it, so it doesn't count on the final's day.
+   */
   minutes: number;
   level: LoadLevel;
   /** What's due that day, soonest first, each with its estimate. */
@@ -53,7 +57,7 @@ export function weekWorkload(todos: TodoItem[], now: Date): DayLoad[] {
     if (day !== undefined) {
       const { minutes } = estimateFor(todo, todos);
       day.items.push({ todo, minutes });
-      day.minutes += minutes;
+      day.minutes += isFinal(todo) ? 0 : minutes;
     }
   }
   return days.map((day) => ({ ...day, level: loadLevel(day.minutes) }));
